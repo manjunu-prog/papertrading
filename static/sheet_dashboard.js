@@ -1,0 +1,73 @@
+const $ = id => document.getElementById(id);
+let sheetData = null, countdown = 180, selectedStock = '';
+
+function compact(v) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n)) return '—';
+  if (Math.abs(n) >= 1e7) return `${(n / 1e7).toFixed(2)}Cr`;
+  if (Math.abs(n) >= 1e5) return `${(n / 1e5).toFixed(2)}L`;
+  if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return Math.round(n).toLocaleString('en-IN');
+}
+function raw(v) {
+  const s = String(v || '').replace(/,/g, '').trim();
+  if (!s || s === '-') return 0;
+  const sign = s.startsWith('-') ? -1 : 1, t = s.replace('-', '');
+  const m = t.endsWith('Cr') ? 1e7 : t.endsWith('L') ? 1e5 : t.endsWith('K') ? 1e3 : 1;
+  return sign * (parseFloat(t) || 0) * m;
+}
+function esc(v) { return String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])); }
+function cls(v) { const s = String(v || '').toUpperCase(); return s.includes('BULLISH') ? 'bullish' : s.includes('BEARISH') ? 'bearish' : 'neutral'; }
+function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
+
+function card(r, max) {
+  const ce = raw(r['CE Vol']), pe = raw(r['PE Vol']);
+  return `<button type="button" class="stock-card stock-trigger ${cls(r.SENTIMENT)}" data-stock="${esc(r.Stock)}" aria-label="Open 5 minute history for ${esc(r.Stock)}"><div class="stock-head"><b>${esc(r.Stock)}</b><span>${esc(r['Spot LTP'] || '')}</span></div><div class="stock-sentiment">${esc(r.SENTIMENT || 'NEUTRAL')}</div><div class="volume-track"><span class="bar-ce" style="width:${Math.min(100, ce / max * 100)}%"></span><span class="bar-pe" style="width:${Math.min(100, pe / max * 100)}%"></span></div><div class="stock-foot"><span class="ce-text">CE ${esc(r['CE Vol'] || '—')}</span><span class="pe-text">PE ${esc(r['PE Vol'] || '—')}</span></div></button>`;
+}
+function bindStockCards() { document.querySelectorAll('.stock-trigger').forEach(b => b.addEventListener('click', () => openStockHistory(b.dataset.stock))); }
+
+function renderFlow(d) {
+  const latest = d.latest || {}, stocks = d.stock_rows || [];
+  const bull = stocks.filter(r => cls(r.SENTIMENT) === 'bullish'), bear = stocks.filter(r => cls(r.SENTIMENT) === 'bearish'), neu = stocks.filter(r => cls(r.SENTIMENT) === 'neutral');
+  const max = Math.max(1, ...stocks.map(r => Math.max(raw(r['CE Vol']), raw(r['PE Vol']))));
+  $('bullishCards').innerHTML = bull.slice().sort((a, b) => raw(b['CE Vol']) - raw(a['CE Vol'])).map(r => card(r, max)).join('') || '<div class="empty">No bullish rows</div>';
+  $('bearishCards').innerHTML = bear.slice().sort((a, b) => raw(b['PE Vol']) - raw(a['PE Vol'])).map(r => card(r, max)).join('') || '<div class="empty">No bearish rows</div>';
+  $('neutralCards').innerHTML = neu.map(r => `<button type="button" class="neutral-chip stock-trigger" data-stock="${esc(r.Stock)}">${esc(r.Stock)}</button>`).join('') || '<span class="neutral-chip">None</span>';
+  bindStockCards();
+  $('bullishMeta').textContent = `${bull.length} stocks · top volume leaders`; $('bearishMeta').textContent = `${bear.length} stocks · downside pressure`; $('laneSummary').textContent = `${bull.length} bullish · ${bear.length} bearish`; $('stockCount').textContent = stocks.length;
+  $('sentiment').textContent = latest.SENTIMENT || '—'; $('indexTime').textContent = latest.Time || 'Latest index snapshot'; $('ceVol').textContent = latest['CE Vol'] || '—'; $('peVol').textContent = latest['PE Vol'] || '—'; $('ceDelta').textContent = `Δ ${latest['CE Vol Δ'] || '—'}`; $('peDelta').textContent = `Δ ${latest['PE Vol Δ'] || '—'}`;
+  const ce = raw(latest['CE Vol']), pe = raw(latest['PE Vol']), total = Math.max(ce + pe, 1);
+  $('coreNet').textContent = compact(ce - pe); $('coreCe').textContent = latest['CE Vol'] || '—'; $('corePe').textContent = latest['PE Vol'] || '—'; $('coreCeBar').style.width = `${ce / total * 100}%`; $('corePeBar').style.width = `${pe / total * 100}%`;
+}
+function renderTables(d) {
+  const q = ($('stockSearch').value || '').trim().toUpperCase(), stocks = (d.stock_rows || []).filter(r => !q || String(r.Stock || '').toUpperCase().includes(q));
+  $('stockRows').innerHTML = stocks.map(r => `<tr><td>${esc(r.Time)}</td><td class="name">${esc(r.Stock)}</td><td>${esc(r['Spot LTP'])}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No matching stocks.</td></tr>';
+  $('rows').innerHTML = (d.aggregate_rows || []).slice().reverse().map(r => `<tr><td>${esc(r.Time)}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No index history.</td></tr>';
+}
+
+function chartSvg(rows, title) {
+  const usable = (rows || []).filter(r => r && (r.Time || r.timestamp)).slice(-48);
+  if (!usable.length) return '<div class="empty">No history available.</div>';
+  const width = 980, height = 310, pad = { l: 58, r: 22, t: 28, b: 42 }, innerW = width - pad.l - pad.r, innerH = height - pad.t - pad.b;
+  const ce = usable.map(r => raw(r['CE Vol'])), pe = usable.map(r => raw(r['PE Vol'])), max = Math.max(1, ...ce, ...pe);
+  const x = i => pad.l + (usable.length === 1 ? innerW / 2 : i * innerW / (usable.length - 1)), y = v => pad.t + innerH - (v / max) * innerH;
+  const points = values => values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const labels = usable.map((r, i) => i === 0 || i === usable.length - 1 || i % Math.max(1, Math.floor(usable.length / 5)) === 0 ? `<text x="${x(i)}" y="${height - 14}" class="axis-label" text-anchor="middle">${esc(String(r.Time || '').slice(-5))}</text>` : '').join('');
+  const grid = [0, .25, .5, .75, 1].map(p => `<line x1="${pad.l}" x2="${width - pad.r}" y1="${y(max * p)}" y2="${y(max * p)}" class="grid-line"/><text x="${pad.l - 10}" y="${y(max * p) + 4}" class="axis-label" text-anchor="end">${compact(max * p)}</text>`).join('');
+  const dots = (values, color) => values.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${color}" class="chart-dot"><title>${esc(String(usable[i].Time || ''))} · ${compact(v)}</title></circle>`).join('');
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}"><text x="${pad.l}" y="18" class="chart-title">${esc(title)}</text>${grid}<polyline points="${points(ce)}" class="line-ce"/><polyline points="${points(pe)}" class="line-pe"/>${dots(ce, '#2ce18a')}${dots(pe, '#ff5570')}${labels}</svg><div class="chart-legend"><span class="ce-text">● CE volume</span><span class="pe-text">● PE volume</span><span class="chart-note">Showing latest ${usable.length} snapshots</span></div>`;
+}
+function openStockHistory(stock) {
+  if (!sheetData) return;
+  selectedStock = stock;
+  const rows = (sheetData.stock_history_rows || []).filter(r => String(r.Stock || '') === String(stock) && String(r.Status || '').toUpperCase() !== 'ERROR').sort((a, b) => String(a.Time || '').localeCompare(String(b.Time || '')));
+  $('historyTitle').textContent = `${stock} · 5-minute volume history`; $('historyChart').innerHTML = chartSvg(rows, `${stock} CE / PE session volume`); $('historyPanel').classList.remove('hidden'); $('historyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function showView(view) {
+  const map = view === 'map'; $('mapPanel').classList.toggle('hidden', !map); $('niftyPanel').classList.toggle('hidden', map); $('mapView').classList.toggle('active', map); $('niftyView').classList.toggle('active', !map);
+  if (!map && sheetData) { const rows = sheetData.aggregate_rows || []; $('niftyChart').innerHTML = chartSvg(rows, 'NIFTY 50 aggregate CE / PE volume'); $('niftyHistoryMeta').textContent = `${rows.length} five-minute snapshots · latest ${sheetData.latest?.Time || '—'}`; }
+}
+function render(d) { sheetData = d; renderFlow(d); renderTables(d); $('fetched').textContent = `Fetched ${new Date(d.fetched_at).toLocaleTimeString('en-IN')}`; if (!$('niftyPanel').classList.contains('hidden')) showView('nifty'); if (selectedStock) openStockHistory(selectedStock); }
+async function load() { try { const r = await fetch(`/api/sheet?t=${Date.now()}`), d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'Unable to read Google Sheets'); render(d); countdown = 180; status('Live · Google Sheets read-only'); } catch (e) { countdown = 180; status(e.message, false); } }
+
+$('stockSearch').addEventListener('input', () => sheetData && renderTables(sheetData)); $('refresh').addEventListener('click', load); $('mapView').addEventListener('click', () => showView('map')); $('niftyView').addEventListener('click', () => showView('nifty')); $('niftyCore').addEventListener('click', () => showView('nifty')); $('closeHistory').addEventListener('click', () => $('historyPanel').classList.add('hidden')); setInterval(() => { if (--countdown <= 0) load(); }, 1000); load();

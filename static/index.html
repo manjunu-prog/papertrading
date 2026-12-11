@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NIFTY Volume Flow</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div><div class="eyebrow">FYERS MARKET DATA</div><h1>NIFTY Volume Flow</h1><p>CE / PE options activity across the index and NIFTY 50 stocks</p></div>
+      <div class="actions"><label>Strikes around ATM <select id="strikes"><option>8</option><option selected>12</option><option>16</option><option>20</option></select></label><button id="refresh">Refresh now</button></div>
+    </header>
+    <section class="statusbar"><span id="statusDot" class="dot"></span><span id="status">Connecting to FYERS…</span><span class="updated" id="updated">—</span></section>
+    <section class="cards"><article><span>CE VOLUME ADDED</span><strong id="ceTotal">—</strong></article><article><span>PE VOLUME ADDED</span><strong id="peTotal">—</strong></article><article><span>NET CE − PE</span><strong id="netTotal">—</strong></article><article><span>AVAILABLE</span><strong id="available">—</strong></article></section>
+    <section class="toolbar"><input id="search" placeholder="Filter symbol…"><div class="legend"><span class="green">CE dominant</span><span class="red">PE dominant</span><span class="gold">Balanced</span></div></section>
+    <section class="table-wrap"><table><thead><tr><th>Instrument</th><th>Type</th><th>CE added</th><th>PE added</th><th>Net CE−PE</th><th>Total added</th><th>Flow</th><th>Session CE</th><th>Session PE</th></tr></thead><tbody id="rows"><tr><td colspan="9" class="empty">Loading option-chain data…</td></tr></tbody></table></section>
+    <footer>Volume added is calculated from the change in FYERS cumulative session volume. First snapshot establishes the baseline. Auto refresh: every 3 minutes.</footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

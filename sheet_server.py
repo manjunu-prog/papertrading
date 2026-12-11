@@ -83,6 +83,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", os.getenv("SHEET_PORT", "8090")))
-    host = os.getenv("HOST", "127.0.0.1")
+    host = os.getenv("HOST", "0.0.0.0")
     print(f"Read-only Google Sheet dashboard listening on {host}:{port}")
     ThreadingHTTPServer((host, port), Handler).serve_forever()

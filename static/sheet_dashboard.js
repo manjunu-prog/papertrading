@@ -65,6 +65,7 @@ function openStockHistory(stock) {
 }
 function showView(view, shouldScroll = true) {
   const map = view === 'map'; $('mapPanel').classList.toggle('hidden', !map); $('niftyPanel').classList.toggle('hidden', map); $('mapView').classList.toggle('active', map); $('niftyView').classList.toggle('active', !map);
+  $('stocksDetails').classList.toggle('hidden', !map);
   if (!map && sheetData) { const rows = sheetData.aggregate_rows || []; $('niftyChart').innerHTML = chartSvg(rows, 'NIFTY 50 aggregate CE / PE volume'); $('niftyHistoryMeta').textContent = `${rows.length} five-minute snapshots · latest ${sheetData.latest?.Time || '—'}`; }
   document.querySelectorAll('.view-btn').forEach(button => button.classList.remove('active'));
   if (view === 'map') { $('mapView').classList.add('active'); $('topStocks').classList.add('active'); } else { $('niftyView').classList.add('active'); $('topNifty').classList.add('active'); }

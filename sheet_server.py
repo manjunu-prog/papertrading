@@ -6,6 +6,8 @@ import csv
 import io
 import json
 import os
+import re
+from datetime import date, timedelta
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +26,8 @@ STOCK_HISTORY_GID = os.getenv("STOCK_HISTORY_GID", "1936301086")
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={SHEET_GID}"
 STOCK_CSV_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_SHEET_GID}"
 STOCK_HISTORY_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_HISTORY_GID}"
+TAB_RE = re.compile(r'items\.push\(\{name: "([^"]+)",.*?gid: "([0-9-]+)"', re.S)
+_tab_cache: dict[tuple[str, str], tuple[datetime, str, str]] = {}
 
 
 def read_csv(url: str) -> list[dict]:
@@ -33,16 +37,85 @@ def read_csv(url: str) -> list[dict]:
     return list(reader)
 
 
+def latest_dated_tab(sheet_id: str, prefix: str, fallback_gid: str, preferred_day: date | None = None) -> tuple[str, str]:
+    """Find the newest public tab named like PREFIX_YYYY-MM-DD."""
+    key = (sheet_id, f"{prefix}:{preferred_day or 'latest'}")
+    cached = _tab_cache.get(key)
+    if cached and (datetime.now().astimezone() - cached[0]).total_seconds() < 300:
+        return cached[1], cached[2]
+    try:
+        html = requests.get(f"https://docs.google.com/spreadsheets/d/{sheet_id}/htmlview", timeout=20).text
+        candidates = []
+        for name, gid in TAB_RE.findall(html):
+            match = re.fullmatch(rf"{re.escape(prefix)}_(\d{{4}}-\d{{2}}-\d{{2}})", name)
+            if match:
+                candidates.append((date.fromisoformat(match.group(1)), name, gid))
+        if candidates:
+            if preferred_day:
+                exact = [item for item in candidates if item[0] == preferred_day]
+                prior = [item for item in candidates if item[0] <= preferred_day]
+                chosen = exact[0] if exact else (max(prior) if prior else min(candidates, key=lambda item: abs(item[0] - preferred_day)))
+            else:
+                chosen = max(candidates)
+            _, name, gid = chosen
+            _tab_cache[key] = (datetime.now().astimezone(), name, gid)
+            return name, gid
+    except requests.RequestException:
+        pass
+    return f"{prefix}_fallback", fallback_gid
+
+
+def add_stock_breadth(aggregate_rows: list[dict], stock_rows: list[dict]) -> list[dict]:
+    """Attach nearest stock sentiment counts to each index-flow snapshot."""
+    grouped: dict[datetime, dict[str, int]] = {}
+    for row in stock_rows:
+        try:
+            stamp = datetime.strptime(row.get("Time", ""), "%d-%m-%Y %H:%M:%S")
+        except ValueError:
+            continue
+        sentiment = str(row.get("SENTIMENT", "")).upper()
+        counts = grouped.setdefault(stamp, {"bullish": 0, "bearish": 0, "neutral": 0})
+        if "BULLISH" in sentiment:
+            counts["bullish"] += 1
+        elif "BEARISH" in sentiment:
+            counts["bearish"] += 1
+        else:
+            counts["neutral"] += 1
+    snapshots = sorted(grouped)
+    for row in aggregate_rows:
+        match = None
+        try:
+            stamp = datetime.strptime(row.get("Time", ""), "%d-%m-%Y %H:%M:%S")
+            if snapshots:
+                match = min(snapshots, key=lambda candidate: abs(candidate - stamp))
+                if abs(match - stamp) > timedelta(minutes=7):
+                    match = None
+        except ValueError:
+            pass
+        counts = grouped.get(match, {})
+        row["Bullish Stocks"] = str(counts.get("bullish", "—"))
+        row["Bearish Stocks"] = str(counts.get("bearish", "—"))
+        row["Neutral Stocks"] = str(counts.get("neutral", "—"))
+    return aggregate_rows
+
+
 def read_sheet() -> dict:
-    aggregate_rows = read_csv(CSV_URL)
+    aggregate_name, aggregate_gid = latest_dated_tab(SHEET_ID, "FLOW", SHEET_GID)
+    aggregate_day_match = re.search(r"(\d{4}-\d{2}-\d{2})$", aggregate_name)
+    aggregate_day = date.fromisoformat(aggregate_day_match.group(1)) if aggregate_day_match else None
+    history_name, history_gid = latest_dated_tab(STOCK_SHEET_ID, "FLOW", STOCK_HISTORY_GID, aggregate_day)
+    aggregate_url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={aggregate_gid}"
+    stock_history_url = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={history_gid}"
+    aggregate_rows = read_csv(aggregate_url)
     stock_rows = read_csv(STOCK_CSV_URL)
-    stock_history_rows = read_csv(STOCK_HISTORY_URL)
+    stock_history_rows = read_csv(stock_history_url)
+    aggregate_rows = add_stock_breadth(aggregate_rows, stock_history_rows)
     return {
-        "source": {"aggregate": CSV_URL, "stocks": STOCK_CSV_URL},
+        "source": {"aggregate": aggregate_url, "aggregate_tab": aggregate_name, "stocks": STOCK_CSV_URL, "stock_history": stock_history_url, "stock_history_tab": history_name},
         "fetched_at": datetime.now().astimezone().isoformat(),
         "aggregate_rows": aggregate_rows[-200:],
         "stock_rows": stock_rows[-100:],
-        "stock_history_rows": stock_history_rows[-2500:],
+        "stock_history_rows": stock_history_rows[-10000:],
         "latest": aggregate_rows[-1] if aggregate_rows else {},
     }
 

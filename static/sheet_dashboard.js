@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let sheetData = null, countdown = 180, selectedStock = '';
+let sheetData = null, refreshInterval = 180, countdown = refreshInterval, selectedStock = '';
 
 function compact(v) {
   const n = Number(v || 0);
@@ -42,7 +42,7 @@ function renderFlow(d) {
 function renderTables(d) {
   const q = ($('stockSearch').value || '').trim().toUpperCase(), stocks = (d.stock_rows || []).filter(r => !q || String(r.Stock || '').toUpperCase().includes(q));
   $('stockRows').innerHTML = stocks.map(r => `<tr><td>${esc(r.Time)}</td><td class="name">${esc(r.Stock)}</td><td>${esc(r['Spot LTP'])}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No matching stocks.</td></tr>';
-  $('rows').innerHTML = (d.aggregate_rows || []).slice().reverse().map(r => `<tr><td>${esc(r.Time)}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No index history.</td></tr>';
+  $('rows').innerHTML = (d.aggregate_rows || []).slice().reverse().map(r => `<tr><td>${esc(r.Time)}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="bullish-count">${esc(r['Bullish Stocks'])}</td><td class="bearish-count">${esc(r['Bearish Stocks'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No index history.</td></tr>';
 }
 
 function chartSvg(rows, title) {
@@ -63,11 +63,14 @@ function openStockHistory(stock) {
   const rows = (sheetData.stock_history_rows || []).filter(r => String(r.Stock || '') === String(stock) && String(r.Status || '').toUpperCase() !== 'ERROR').sort((a, b) => String(a.Time || '').localeCompare(String(b.Time || '')));
   $('historyTitle').textContent = `${stock} · 5-minute volume history`; $('historyChart').innerHTML = chartSvg(rows, `${stock} CE / PE session volume`); $('historyPanel').classList.remove('hidden'); $('historyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function showView(view) {
+function showView(view, shouldScroll = true) {
   const map = view === 'map'; $('mapPanel').classList.toggle('hidden', !map); $('niftyPanel').classList.toggle('hidden', map); $('mapView').classList.toggle('active', map); $('niftyView').classList.toggle('active', !map);
   if (!map && sheetData) { const rows = sheetData.aggregate_rows || []; $('niftyChart').innerHTML = chartSvg(rows, 'NIFTY 50 aggregate CE / PE volume'); $('niftyHistoryMeta').textContent = `${rows.length} five-minute snapshots · latest ${sheetData.latest?.Time || '—'}`; }
+  document.querySelectorAll('.view-btn').forEach(button => button.classList.remove('active'));
+  if (view === 'map') { $('mapView').classList.add('active'); $('topStocks').classList.add('active'); } else { $('niftyView').classList.add('active'); $('topNifty').classList.add('active'); }
+  if (shouldScroll) document.getElementById(map ? 'mapPanel' : 'niftyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function render(d) { sheetData = d; renderFlow(d); renderTables(d); $('fetched').textContent = `Fetched ${new Date(d.fetched_at).toLocaleTimeString('en-IN')}`; if (!$('niftyPanel').classList.contains('hidden')) showView('nifty'); if (selectedStock) openStockHistory(selectedStock); }
-async function load() { try { const r = await fetch(`/api/sheet?t=${Date.now()}`), d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'Unable to read Google Sheets'); render(d); countdown = 180; status('Live · Google Sheets read-only'); } catch (e) { countdown = 180; status(e.message, false); } }
+function render(d) { sheetData = d; renderFlow(d); renderTables(d); $('fetched').textContent = `Fetched ${new Date(d.fetched_at).toLocaleTimeString('en-IN')}`; if (!$('niftyPanel').classList.contains('hidden')) showView('nifty', false); if (selectedStock) openStockHistory(selectedStock); }
+async function load() { try { const r = await fetch(`/api/sheet?t=${Date.now()}`), d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'Unable to read Google Sheets'); render(d); countdown = refreshInterval; status('Live · Google Sheets read-only'); } catch (e) { countdown = refreshInterval; status(e.message, false); } }
 
-$('stockSearch').addEventListener('input', () => sheetData && renderTables(sheetData)); $('refresh').addEventListener('click', load); $('mapView').addEventListener('click', () => showView('map')); $('niftyView').addEventListener('click', () => showView('nifty')); $('niftyCore').addEventListener('click', () => showView('nifty')); $('closeHistory').addEventListener('click', () => $('historyPanel').classList.add('hidden')); setInterval(() => { if (--countdown <= 0) load(); }, 1000); load();
+$('stockSearch').addEventListener('input', () => sheetData && renderTables(sheetData)); $('refresh').addEventListener('click', load); $('mapView').addEventListener('click', () => showView('map')); $('niftyView').addEventListener('click', () => showView('nifty')); $('topStocks').addEventListener('click', () => showView('map')); $('topNifty').addEventListener('click', () => showView('nifty')); $('niftyCore').addEventListener('click', () => showView('nifty')); $('closeHistory').addEventListener('click', () => $('historyPanel').classList.add('hidden')); $('refreshInterval').addEventListener('change', event => { refreshInterval = Number(event.target.value); countdown = refreshInterval; status(`Live · refresh every ${refreshInterval / 60} min`); }); setInterval(() => { if (--countdown <= 0) load(); }, 1000); load();

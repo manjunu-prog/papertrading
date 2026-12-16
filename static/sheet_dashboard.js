@@ -19,6 +19,8 @@ function raw(v) {
 function esc(v) { return String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])); }
 function cls(v) { const s = String(v || '').toUpperCase(); return s.includes('BULLISH') ? 'bullish' : s.includes('BEARISH') ? 'bearish' : 'neutral'; }
 function directionCls(v) { const s = String(v || '').toUpperCase(); return s.includes('UP') ? 'direction-up' : s.includes('DOWN') ? 'direction-down' : 'direction-neutral'; }
+function strikeKey(v) { const m = String(v || '').match(/(\d+)\s*(PE|CE)/i); return m ? `${m[1]}${m[2].toUpperCase()}` : ''; }
+function strikeDisplay(rows, index, field) { const value = String(rows[index]?.[field] || '—'); const current = strikeKey(value); const older = strikeKey(rows[index + 1]?.[field]); return current && older && current !== older ? `+ ${value}` : value; }
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
 
 function card(r, max) {
@@ -43,7 +45,8 @@ function renderFlow(d) {
 function renderTables(d) {
   const q = ($('stockSearch').value || '').trim().toUpperCase(), stocks = (d.stock_rows || []).filter(r => !q || String(r.Stock || '').toUpperCase().includes(q));
   $('stockRows').innerHTML = stocks.map(r => `<tr><td>${esc(r.Time)}</td><td class="name">${esc(r.Stock)}</td><td>${esc(r['Spot LTP'])}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">No matching stocks.</td></tr>';
-  $('rows').innerHTML = (d.aggregate_rows || []).slice().reverse().map(r => `<tr><td>${esc(r.Time)}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="bullish-count">${esc(r['Bullish Stocks'])}</td><td class="bearish-count">${esc(r['Bearish Stocks'])}</td><td class="strike-pe">${esc(r['Top PE Strike (5m)'] || '—')}</td><td class="strike-ce">${esc(r['Top CE Strike (5m)'] || '—')}</td><td class="${directionCls(r['VOLUME DIRECTION'])}">${esc(r['VOLUME DIRECTION'] || '—')}</td><td class="${directionCls(r['OI DIRECTION'])}">${esc(r['OI DIRECTION'] || '—')}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="14" class="empty">No index history.</td></tr>';
+  const aggregateRows = (d.aggregate_rows || []).slice().reverse();
+  $('rows').innerHTML = aggregateRows.map((r, i) => `<tr><td>${esc(r.Time)}</td><td class="pe">${esc(r['PE Vol'])}</td><td class="pe">${esc(r['PE Vol Δ'])}</td><td class="ce">${esc(r['CE Vol'])}</td><td class="ce">${esc(r['CE Vol Δ'])}</td><td class="bullish-count">${esc(r['Bullish Stocks'])}</td><td class="bearish-count">${esc(r['Bearish Stocks'])}</td><td class="strike-pe">${esc(strikeDisplay(aggregateRows, i, 'Top PE Strike (5m)'))}</td><td class="strike-ce">${esc(strikeDisplay(aggregateRows, i, 'Top CE Strike (5m)'))}</td><td class="${directionCls(r['VOLUME DIRECTION'])}">${esc(r['VOLUME DIRECTION'] || '—')}</td><td class="${directionCls(r['OI DIRECTION'])}">${esc(r['OI DIRECTION'] || '—')}</td><td class="sentiment ${cls(r.SENTIMENT)}">${esc(r.SENTIMENT)}</td><td>${esc(r['PE OI Chg %'])}</td><td>${esc(r['CE OI Chg %'])}</td></tr>`).join('') || '<tr><td colspan="14" class="empty">No index history.</td></tr>';
 }
 
 function chartSvg(rows, title) {

@@ -22,6 +22,7 @@ function directionCls(v) { const s = String(v || '').toUpperCase(); return s.inc
 function strikeKey(v) { const m = String(v || '').match(/(\d+)\s*(PE|CE)/i); return m ? `${m[1]}${m[2].toUpperCase()}` : ''; }
 function strikeDisplay(rows, index, field) { const value = String(rows[index]?.[field] || '—'); const current = strikeKey(value); const older = strikeKey(rows[index + 1]?.[field]); return current && older && current !== older ? `+ ${value}` : value; }
 function strikeFlowHtml(row, rows, index, field) { const value = strikeDisplay(rows, index, field); if (value === '—') return value; const pe = raw(row['PE Vol']), ce = raw(row['CE Vol']); const isCall = field.includes('CE'); const up = ce !== pe && (isCall ? ce > pe : pe > ce); const down = ce !== pe && !up; const arrow = up ? '▲' : down ? '▼' : '↔'; const arrowClass = up ? 'arrow-up' : down ? 'arrow-down' : 'arrow-neutral'; return `<span class="${arrowClass}">${arrow}</span> ${esc(value)}`; }
+function fvgClass(value) { const s = String(value || '').toUpperCase(); return s.includes('BULLISH') ? 'fvg bullish-fvg' : s.includes('BEARISH') || s.includes('BEAR') ? 'fvg bearish-fvg' : s.includes('IFVG') ? 'fvg neutral-fvg' : 'fvg'; }
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
 
 function card(r, max) {
@@ -52,7 +53,9 @@ function renderTables(d) {
 function renderAnalysis(d) {
   const selected = $('analysisIndex').value;
   const rows = (d.option_analysis_rows || []).filter(r => selected === 'ALL' || String(r.Index || '').toUpperCase() === selected);
-  $('analysisRows').innerHTML = rows.map(r => `<tr><td class="name">${esc(r.Index)}</td><td>${esc(r.Underlying)}</td><td class="strike-ce">${esc(r['CE Strike'])}</td><td class="ce">${esc(r['CE Vol Added'])}</td><td>${esc(r['CE OI Chg %'])}</td><td>${esc(r['CE VWAP'])}</td><td class="fvg">${esc(r['CE 5m FVG'])}</td><td class="fvg">${esc(r['CE 15m FVG'])}</td><td class="fvg">${esc(r['CE 30m FVG'])}</td><td class="strike-pe">${esc(r.Strike)}</td><td>${esc(r['PE VWAP'])}</td><td>${esc(r['PE OI Chg %'])}</td><td class="pe">${esc(r['PE Vol Added'])}</td><td class="fvg">${esc(r['PE 5m FVG'])}</td><td class="fvg">${esc(r['PE 15m FVG'])}</td><td class="fvg">${esc(r['PE 30m FVG'])}</td></tr>`).join('') || '<tr><td colspan="16" class="empty">No option analysis rows.</td></tr>';
+  const contexts = [...new Set(rows.map(r => `${r.Index || '—'} · Underlying ${r.Underlying || '—'}`))];
+  $('analysisSummary').textContent = contexts.join('   •   ') || 'No analysis available';
+  $('analysisRows').innerHTML = rows.map(r => `<tr><td class="ce">${esc(r['CE Vol Added'])}</td><td class="ce-metric">${esc(r['CE OI Chg %'])}</td><td class="ce-metric">${esc(r['CE VWAP'])}</td><td class="${fvgClass(r['CE 5m FVG'])}">${esc(r['CE 5m FVG'])}</td><td class="${fvgClass(r['CE 15m FVG'])}">${esc(r['CE 15m FVG'])}</td><td class="${fvgClass(r['CE 30m FVG'])}">${esc(r['CE 30m FVG'])}</td><td class="strike-pe">${esc(r.Strike)}</td><td class="pe-metric">${esc(r['PE VWAP'])}</td><td class="pe-metric">${esc(r['PE OI Chg %'])}</td><td class="pe">${esc(r['PE Vol Added'])}</td><td class="${fvgClass(r['PE 5m FVG'])}">${esc(r['PE 5m FVG'])}</td><td class="${fvgClass(r['PE 15m FVG'])}">${esc(r['PE 15m FVG'])}</td><td class="${fvgClass(r['PE 30m FVG'])}">${esc(r['PE 30m FVG'])}</td></tr>`).join('') || '<tr><td colspan="13" class="empty">No option analysis rows.</td></tr>';
 }
 
 function chartSvg(rows, title) {

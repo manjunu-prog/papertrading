@@ -23,9 +23,12 @@ SHEET_GID = os.getenv("GOOGLE_SHEET_GID", "791789309")
 STOCK_SHEET_ID = os.getenv("STOCK_SHEET_ID", "1ROXlRvAyNuVZvMWGypNkocZauDZadlTN3wA1n-r8Sh4")
 STOCK_SHEET_GID = os.getenv("STOCK_SHEET_GID", "679380917")
 STOCK_HISTORY_GID = os.getenv("STOCK_HISTORY_GID", "1936301086")
+OPTION_SHEET_ID = os.getenv("OPTION_SHEET_ID", "1G0sMmviymbgWGUzb7dG1yvX1nAyUmqLcmSexKpKrOEE")
+OPTION_ANALYSIS_GID = os.getenv("OPTION_ANALYSIS_GID", "166685233")
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={SHEET_GID}"
 STOCK_CSV_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_SHEET_GID}"
 STOCK_HISTORY_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_HISTORY_GID}"
+OPTION_ANALYSIS_URL = f"https://docs.google.com/spreadsheets/d/{OPTION_SHEET_ID}/export?format=csv&gid={OPTION_ANALYSIS_GID}"
 TAB_RE = re.compile(r'items\.push\(\{name: "([^"]+)",.*?gid: "([0-9-]+)"', re.S)
 _tab_cache: dict[tuple[str, str], tuple[datetime, str, str]] = {}
 
@@ -35,6 +38,18 @@ def read_csv(url: str) -> list[dict]:
     response.raise_for_status()
     reader = csv.DictReader(io.StringIO(response.text))
     return list(reader)
+
+
+def read_option_analysis(url: str) -> list[dict]:
+    """Read the analysis tab, whose title/update rows precede its header."""
+    response = requests.get(url, timeout=20)
+    response.raise_for_status()
+    rows = list(csv.reader(io.StringIO(response.text)))
+    header_index = next((i for i, row in enumerate(rows) if row and row[0].strip() == "Index"), None)
+    if header_index is None:
+        return []
+    headers = rows[header_index]
+    return [dict(zip(headers, row)) for row in rows[header_index + 1:] if any(cell.strip() for cell in row)]
 
 
 def latest_dated_tab(sheet_id: str, prefix: str, fallback_gid: str, preferred_day: date | None = None) -> tuple[str, str]:
@@ -110,12 +125,14 @@ def read_sheet() -> dict:
     stock_rows = read_csv(STOCK_CSV_URL)
     stock_history_rows = read_csv(stock_history_url)
     aggregate_rows = add_stock_breadth(aggregate_rows, stock_history_rows)
+    option_analysis_rows = read_option_analysis(OPTION_ANALYSIS_URL)
     return {
-        "source": {"aggregate": aggregate_url, "aggregate_tab": aggregate_name, "stocks": STOCK_CSV_URL, "stock_history": stock_history_url, "stock_history_tab": history_name},
+        "source": {"aggregate": aggregate_url, "aggregate_tab": aggregate_name, "stocks": STOCK_CSV_URL, "stock_history": stock_history_url, "stock_history_tab": history_name, "option_analysis": OPTION_ANALYSIS_URL},
         "fetched_at": datetime.now().astimezone().isoformat(),
         "aggregate_rows": aggregate_rows[-200:],
         "stock_rows": stock_rows[-100:],
         "stock_history_rows": stock_history_rows[-10000:],
+        "option_analysis_rows": option_analysis_rows,
         "latest": aggregate_rows[-1] if aggregate_rows else {},
     }
 

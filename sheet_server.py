@@ -158,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
         target = STATIC / ("sheet_dashboard.html" if parsed.path == "/" else parsed.path.lstrip("/"))
         if target.is_file() and STATIC in target.parents:
             data = target.read_bytes()
-            content_type = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}.get(target.suffix, "application/octet-stream")
+            content_type = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".gif": "image/gif"}.get(target.suffix, "application/octet-stream")
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))

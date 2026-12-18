@@ -23,6 +23,20 @@ function strikeKey(v) { const m = String(v || '').match(/(\d+)\s*(PE|CE)/i); ret
 function strikeDisplay(rows, index, field) { const value = String(rows[index]?.[field] || '—'); const current = strikeKey(value); const older = strikeKey(rows[index + 1]?.[field]); return current && older && current !== older ? `+ ${value}` : value; }
 function strikeFlowHtml(row, rows, index, field) { const value = strikeDisplay(rows, index, field); if (value === '—') return value; const pe = raw(row['PE Vol']), ce = raw(row['CE Vol']); const isCall = field.includes('CE'); const up = ce !== pe && (isCall ? ce > pe : pe > ce); const down = ce !== pe && !up; const arrow = up ? '▲' : down ? '▼' : '↔'; const arrowClass = up ? 'arrow-up' : down ? 'arrow-down' : 'arrow-neutral'; return `<span class="${arrowClass}">${arrow}</span> ${esc(value)}`; }
 function fvgClass(value) { const s = String(value || '').toUpperCase(); return s.includes('BULLISH') ? 'fvg bullish-fvg' : s.includes('BEARISH') || s.includes('BEAR') ? 'fvg bearish-fvg' : s.includes('IFVG') ? 'fvg neutral-fvg' : 'fvg'; }
+function formatFvg(value) {
+  const text = String(value || '').trim();
+  if (!text || text === '-') return '—';
+  const pattern = /(IFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*@\s*|(?:BULLISH|BEARISH)\s+FVG\s*@\s*)(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]/gi;
+  const matches = [...text.matchAll(pattern)];
+  if (!matches.length) return esc(text);
+  return matches.map((match, index) => {
+    const prefix = match[1].toUpperCase(), time = match[2], low = Number(match[3]), high = Number(match[4]);
+    const points = Number.isFinite(low) && Number.isFinite(high) ? Math.abs(high - low) : 0;
+    const type = prefix.includes('IFVG') ? 'ifvg-fvg' : prefix.includes('BULLISH') ? 'bullish-fvg' : 'bearish-fvg';
+    const pointText = Number.isInteger(points) ? String(points) : points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+    return `<span class="fvg-item ${type}"><b>${index + 1}</b><span>${esc(time)}</span><em>${pointText} pts</em></span>`;
+  }).join('');
+}
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
 
 function card(r, max) {
@@ -55,7 +69,7 @@ function renderAnalysis(d) {
   const rows = (d.option_analysis_rows || []).filter(r => selected === 'ALL' || String(r.Index || '').toUpperCase() === selected);
   const contexts = [...new Set(rows.map(r => `${r.Index || '—'} · Underlying ${r.Underlying || '—'}`))];
   $('analysisSummary').textContent = contexts.join('   •   ') || 'No analysis available';
-  $('analysisRows').innerHTML = rows.map(r => `<tr><td class="ce">${esc(r['CE Vol Added'])}</td><td class="ce-metric">${esc(r['CE OI Chg %'])}</td><td class="ce-metric">${esc(r['CE VWAP'])}</td><td class="${fvgClass(r['CE 5m FVG'])}">${esc(r['CE 5m FVG'])}</td><td class="${fvgClass(r['CE 15m FVG'])}">${esc(r['CE 15m FVG'])}</td><td class="${fvgClass(r['CE 30m FVG'])}">${esc(r['CE 30m FVG'])}</td><td class="strike-focus">${esc(r.Strike)}</td><td class="pe-metric">${esc(r['PE VWAP'])}</td><td class="pe-metric">${esc(r['PE OI Chg %'])}</td><td class="pe">${esc(r['PE Vol Added'])}</td><td class="${fvgClass(r['PE 5m FVG'])}">${esc(r['PE 5m FVG'])}</td><td class="${fvgClass(r['PE 15m FVG'])}">${esc(r['PE 15m FVG'])}</td><td class="${fvgClass(r['PE 30m FVG'])}">${esc(r['PE 30m FVG'])}</td></tr>`).join('') || '<tr><td colspan="13" class="empty">No option analysis rows.</td></tr>';
+  $('analysisRows').innerHTML = rows.map(r => `<tr><td class="ce">${esc(r['CE Vol Added'])}</td><td class="ce-metric">${esc(r['CE OI Chg %'])}</td><td class="ce-metric">${esc(r['CE VWAP'])}</td><td class="${fvgClass(r['CE 5m FVG'])}">${formatFvg(r['CE 5m FVG'])}</td><td class="${fvgClass(r['CE 15m FVG'])}">${formatFvg(r['CE 15m FVG'])}</td><td class="${fvgClass(r['CE 30m FVG'])}">${formatFvg(r['CE 30m FVG'])}</td><td class="strike-focus">${esc(r.Strike)}</td><td class="pe-metric">${esc(r['PE VWAP'])}</td><td class="pe-metric">${esc(r['PE OI Chg %'])}</td><td class="pe">${esc(r['PE Vol Added'])}</td><td class="${fvgClass(r['PE 5m FVG'])}">${formatFvg(r['PE 5m FVG'])}</td><td class="${fvgClass(r['PE 15m FVG'])}">${formatFvg(r['PE 15m FVG'])}</td><td class="${fvgClass(r['PE 30m FVG'])}">${formatFvg(r['PE 30m FVG'])}</td></tr>`).join('') || '<tr><td colspan="13" class="empty">No option analysis rows.</td></tr>';
 }
 
 function chartSvg(rows, title) {

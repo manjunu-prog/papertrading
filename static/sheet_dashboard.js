@@ -90,10 +90,12 @@ function fvgTimeMapHtml(row, side) {
   const labels = Array.from({ length: Math.floor((end - start) / 30) + 1 }, (_, i) => start + i * 30).map(mins => `<span style="left:${pct(mins)}%">${formatTime(mins)}</span>`).join('');
   const lane = tf => recordsByTf[tf].map(record => {
     const left = pct(toMinutes(record.time));
-    const broken = record.broken ? pct(toMinutes(record.broken.time)) : Math.min(99, left + 1.8);
-    const width = Math.max(1.5, broken - left);
+    const broken = record.broken ? pct(toMinutes(record.broken.time)) : null;
     const point = record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-    return `<span class="fvg-block ${record.type}" style="left:${left}%;width:${width}%" data-side="${side}" data-timeframe="${tf}" data-created="${esc(record.time)}" data-points="${point}" data-broken="${esc(record.broken?.time || '')}" title="${esc(`${tf} ${record.time} · ${point} pts`)}"><b>${esc(record.time)}</b>${record.broken ? `<img class="fvg-hammer" src="/mjolnir.svg?v=1" alt="Broken FVG" title="Broken at ${esc(record.broken.time)}"><i class="ifvg-marker" style="left:100%" title="IFVG ${esc(record.broken.time)}"></i>` : ''}</span>`;
+    const data = `data-side="${side}" data-timeframe="${tf}" data-created="${esc(record.time)}" data-points="${point}" data-broken="${esc(record.broken?.time || '')}"`;
+    const block = `<span class="fvg-block ${record.type}" style="left:${left}%" ${data} title="${esc(`${tf} ${record.time} · ${point} pts`)}"><b>${esc(record.time)}</b></span>`;
+    const hammer = record.broken ? `<img class="fvg-hammer" style="left:${broken}%" src="/mjolnir.svg?v=1" alt="Broken FVG" ${data} title="Broken at ${esc(record.broken.time)}">` : '';
+    return `${block}${hammer}`;
   }).join('') || '<span class="lane-empty">No FVG</span>';
   return `<div class="time-map"><div class="time-axis"><span class="axis-spacer"></span><div class="axis-line">${labels}</div></div>${timeframes.map(tf => `<div class="time-lane"><b>${tf}</b><div class="lane-line">${lane(tf)}</div></div>`).join('')}</div>`;
 }
@@ -136,7 +138,7 @@ function renderAnalysis(d) {
   if (metrics.length) {
     $('analysisSelected').classList.remove('hidden');
     $('analysisSelected').innerHTML = `<div class="all-strikes-label">ALL STRIKES · CLICK ANY FVG BLOCK FOR ITS TIME LOG</div>${metrics.map(m => `<article class="strike-timeline-card"><div class="selected-strike-line"><b>${esc(m.r.Strike)}</b><span>CE ${esc(m.r['CE VWAP'] || '—')} · ${esc(m.r['CE OI Chg %'] || '—')}</span><span>PE ${esc(m.r['PE VWAP'] || '—')} · ${esc(m.r['PE OI Chg %'] || '—')}</span></div><div class="timeline-pair"><div class="timeline-panel"><div class="timeline-title">CE · FVG TIMELINE</div>${fvgTimeMapHtml(m.r, 'CE')}</div><div class="timeline-panel"><div class="timeline-title">PE · FVG TIMELINE</div>${fvgTimeMapHtml(m.r, 'PE')}</div></div><div class="fvg-event-log">Select a colored FVG block to see creation and break details.</div></article>`).join('')}`;
-    document.querySelectorAll('.fvg-block').forEach(block => block.addEventListener('click', event => { event.stopPropagation(); const card = block.closest('.strike-timeline-card'); const broken = block.dataset.broken; const type = block.classList.contains('bullish-fvg') ? 'Bullish FVG' : block.classList.contains('bearish-fvg') ? 'Bearish FVG' : 'IFVG'; card.querySelector('.fvg-event-log').innerHTML = `<b>${type}</b> · ${block.dataset.side} ${block.dataset.timeframe} · created ${block.dataset.created} · ${block.dataset.points} pts${broken ? ` · broken ${broken} → IFVG` : ' · still active'}`; card.querySelector('.fvg-event-log').classList.add('visible'); }));
+    document.querySelectorAll('.fvg-block,.fvg-hammer').forEach(block => block.addEventListener('click', event => { event.stopPropagation(); const card = block.closest('.strike-timeline-card'); const broken = block.dataset.broken; const type = block.classList.contains('fvg-hammer') ? 'Broken FVG → IFVG' : block.classList.contains('bullish-fvg') ? 'Bullish FVG' : block.classList.contains('bearish-fvg') ? 'Bearish FVG' : 'IFVG'; card.querySelector('.fvg-event-log').innerHTML = `<b>${type}</b> · ${block.dataset.side} ${block.dataset.timeframe} · created ${block.dataset.created} · ${block.dataset.points} pts${broken ? ` · broken ${broken}` : ' · still active'}`; card.querySelector('.fvg-event-log').classList.add('visible'); }));
   } else $('analysisSelected').classList.add('hidden');
 }
 

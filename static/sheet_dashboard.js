@@ -48,6 +48,35 @@ function formatFvg(value) {
     return `<span class="fvg-raw">${esc(line)}</span>`;
   }).join('');
 }
+function parseFvgRecords(value, timeframe) {
+  const text = String(value || '').trim();
+  if (!text || text === '-') return [];
+  const records = [];
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  lines.forEach(line => {
+    const pair = line.match(/^(BULLISH FVG|BEARISH FVG|BULLFVG|BEARFVG)\s+CREATED\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]\s*\|\s*BROKEN\s*@\s*(\d{1,2}:\d{2})\s*=\s*iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)(?:\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\])?$/i);
+    if (pair) {
+      const type = pair[1].toUpperCase().startsWith('BEAR') ? 'bearish-fvg' : 'bullish-fvg';
+      const points = Math.abs(Number(pair[4]) - Number(pair[3]));
+      records.push({ time: pair[2], points, type, timeframe, pairKey: `${pair[2]}-${pair[5]}-${pair[3]}-${pair[4]}`, broken: { time: pair[5], points, type: 'ifvg-fvg', timeframe, pairKey: `${pair[2]}-${pair[5]}-${pair[3]}-${pair[4]}` } });
+      return;
+    }
+    const regular = line.match(/^(?:BULLISH|BEARISH)\s+FVG\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    if (regular) { records.push({ time: regular[1], points: Math.abs(Number(regular[3]) - Number(regular[2])), type: line.toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg', timeframe }); return; }
+    const standalone = line.match(/^iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    if (standalone) records.push({ time: standalone[1], points: Math.abs(Number(standalone[3]) - Number(standalone[2])), type: 'ifvg-fvg', timeframe });
+  });
+  return records;
+}
+function fvgTimelineHtml(row, side) {
+  const records = ['5m', '15m', '30m'].flatMap(tf => parseFvgRecords(row[`${side} ${tf} FVG`], tf));
+  const minutes = time => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
+  records.sort((a, b) => minutes(a.time) - minutes(b.time));
+  const numberMap = new Map(); let next = 1;
+  records.forEach(record => { if (record.pairKey && numberMap.has(record.pairKey)) record.number = numberMap.get(record.pairKey); else { record.number = next++; if (record.pairKey) numberMap.set(record.pairKey, record.number); } });
+  const dot = record => `<span class="timeline-event"><b class="timeline-dot timeframe-${record.timeframe} ${record.type}">${record.number}</b><span class="timeline-detail">${esc(record.time)} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts</span></span>`;
+  return records.map(record => `${dot(record)}${record.broken ? `<span class="timeline-equals">=</span>${dot({ ...record.broken, number: record.number })}` : ''}`).join('') || '<span class="timeline-empty">No FVG</span>';
+}
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
 
 function card(r, max) {
@@ -80,7 +109,7 @@ function renderAnalysis(d) {
   const rows = (d.option_analysis_rows || []).filter(r => selected === 'ALL' || String(r.Index || '').toUpperCase() === selected);
   const contexts = [...new Set(rows.map(r => `${r.Index || '—'} · Underlying ${r.Underlying || '—'}`))];
   $('analysisSummary').textContent = contexts.join('   •   ') || 'No analysis available';
-  $('analysisLadder').innerHTML = rows.map((r, index) => `<article class="ladder-card"><div class="ladder-card-head"><span class="ladder-index">${esc(r.Index)}</span><span class="ladder-underlying">Underlying ${esc(r.Underlying)}</span><span class="ladder-row-number">${String(index + 1).padStart(2, '0')}</span></div><div class="ladder-main"><div class="ladder-side ladder-ce"><div class="side-label">CE · CALL</div><strong>${esc(r['CE Vol Added'] || '—')}</strong><span>${esc(r['CE OI Chg %'] || '—')} · ${esc(r['CE VWAP'] || '—')}</span></div><div class="strike-badge"><small>STRIKE</small><b>${esc(r.Strike || '—')}</b></div><div class="ladder-side ladder-pe"><div class="side-label">PE · PUT</div><strong>${esc(r['PE Vol Added'] || '—')}</strong><span>${esc(r['PE OI Chg %'] || '—')} · ${esc(r['PE VWAP'] || '—')}</span></div></div><div class="ladder-fvg-grid"><div class="ladder-fvg-group fvg-5m"><b>CE 5m</b><div class="fvg-stack ${fvgClass(r['CE 5m FVG'])}">${formatFvg(r['CE 5m FVG'])}</div></div><div class="ladder-fvg-group fvg-15m"><b>CE 15m</b><div class="fvg-stack ${fvgClass(r['CE 15m FVG'])}">${formatFvg(r['CE 15m FVG'])}</div></div><div class="ladder-fvg-group fvg-30m"><b>CE 30m</b><div class="fvg-stack ${fvgClass(r['CE 30m FVG'])}">${formatFvg(r['CE 30m FVG'])}</div></div><div class="ladder-fvg-group fvg-5m"><b>PE 5m</b><div class="fvg-stack ${fvgClass(r['PE 5m FVG'])}">${formatFvg(r['PE 5m FVG'])}</div></div><div class="ladder-fvg-group fvg-15m"><b>PE 15m</b><div class="fvg-stack ${fvgClass(r['PE 15m FVG'])}">${formatFvg(r['PE 15m FVG'])}</div></div><div class="ladder-fvg-group fvg-30m"><b>PE 30m</b><div class="fvg-stack ${fvgClass(r['PE 30m FVG'])}">${formatFvg(r['PE 30m FVG'])}</div></div></div></article>`).join('') || '<div class="empty">No option analysis rows.</div>';
+  $('analysisLadder').innerHTML = rows.map((r, index) => `<article class="ladder-card"><div class="ladder-card-head"><span class="ladder-index">${esc(r.Index)}</span><span class="ladder-underlying">Underlying ${esc(r.Underlying)}</span><span class="ladder-row-number">${String(index + 1).padStart(2, '0')}</span></div><div class="ladder-main"><div class="ladder-side ladder-ce"><div class="side-label">CE · CALL</div><strong>${esc(r['CE Vol Added'] || '—')}</strong><span>${esc(r['CE OI Chg %'] || '—')} · ${esc(r['CE VWAP'] || '—')}</span></div><div class="strike-badge"><small>STRIKE</small><b>${esc(r.Strike || '—')}</b></div><div class="ladder-side ladder-pe"><div class="side-label">PE · PUT</div><strong>${esc(r['PE Vol Added'] || '—')}</strong><span>${esc(r['PE OI Chg %'] || '—')} · ${esc(r['PE VWAP'] || '—')}</span></div></div><div class="timeline-pair"><div class="timeline-panel ce-timeline"><div class="timeline-title">CE · FVG TIMELINE</div><div class="timeline-track">${fvgTimelineHtml(r, 'CE')}</div></div><div class="timeline-panel pe-timeline"><div class="timeline-title">PE · FVG TIMELINE</div><div class="timeline-track">${fvgTimelineHtml(r, 'PE')}</div></div></div></article>`).join('') || '<div class="empty">No option analysis rows.</div>';
 }
 
 function chartSvg(rows, title) {

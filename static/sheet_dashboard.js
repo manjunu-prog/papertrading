@@ -74,7 +74,7 @@ function fvgTimelineHtml(row, side) {
   records.sort((a, b) => minutes(a.time) - minutes(b.time));
   const numberMap = new Map(); let next = 1;
   records.forEach(record => { if (record.pairKey && numberMap.has(record.pairKey)) record.number = numberMap.get(record.pairKey); else { record.number = next++; if (record.pairKey) numberMap.set(record.pairKey, record.number); } });
-  const dot = record => `<span class="timeline-event"><b class="timeline-dot timeframe-${record.timeframe} ${record.type}">${record.number}</b><span class="timeline-detail">${esc(record.time)} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts</span></span>`;
+  const dot = record => `<span class="timeline-event"><b class="timeline-dot timeframe-${record.timeframe} ${record.type}" title="${esc(`${record.timeframe} · ${record.time} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts`)}" aria-label="${esc(`${record.timeframe} ${record.time} ${record.points.toFixed(2)} points`)}">${record.number}</b><span class="timeline-detail">${esc(record.time)} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts</span></span>`;
   return records.map(record => `${dot(record)}${record.broken ? `<span class="timeline-equals">=</span>${dot({ ...record.broken, number: record.number })}` : ''}`).join('') || '<span class="timeline-empty">No FVG</span>';
 }
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }

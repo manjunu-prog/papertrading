@@ -77,6 +77,26 @@ function fvgTimelineHtml(row, side) {
   const dot = record => `<span class="timeline-event"><b class="timeline-dot timeframe-${record.timeframe} ${record.type}" title="${esc(`${record.timeframe} · ${record.time} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts`)}" aria-label="${esc(`${record.timeframe} ${record.time} ${record.points.toFixed(2)} points`)}">${record.number}</b><span class="timeline-detail">${esc(record.time)} · ${record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} pts</span></span>`;
   return records.map(record => `${dot(record)}${record.broken ? `<span class="timeline-equals">=</span>${dot({ ...record.broken, number: record.number })}` : ''}`).join('') || '<span class="timeline-empty">No FVG</span>';
 }
+function fvgTimeMapHtml(row, side) {
+  const timeframes = ['5m', '15m', '30m'];
+  const recordsByTf = Object.fromEntries(timeframes.map(tf => [tf, parseFvgRecords(row[`${side} ${tf} FVG`], tf)]));
+  const records = timeframes.flatMap(tf => recordsByTf[tf]);
+  const toMinutes = time => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
+  const times = records.flatMap(r => [r.time, r.broken?.time].filter(Boolean)).map(toMinutes);
+  const start = Math.min(9 * 60 + 15, ...(times.length ? times : [9 * 60 + 15]));
+  const end = Math.max(15 * 60 + 30, ...(times.length ? times : [15 * 60 + 30]));
+  const pct = value => Math.max(0, Math.min(100, (value - start) / Math.max(1, end - start) * 100));
+  const formatTime = mins => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  const labels = Array.from({ length: Math.floor((end - start) / 30) + 1 }, (_, i) => start + i * 30).map(mins => `<span style="left:${pct(mins)}%">${formatTime(mins)}</span>`).join('');
+  const lane = tf => recordsByTf[tf].map(record => {
+    const left = pct(toMinutes(record.time));
+    const broken = record.broken ? pct(toMinutes(record.broken.time)) : Math.min(99, left + 1.8);
+    const width = Math.max(1.5, broken - left);
+    const point = record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+    return `<span class="fvg-block ${record.type}" style="left:${left}%;width:${width}%" title="${esc(`${tf} ${record.time} · ${point} pts`)}"><b>${esc(record.time)}</b>${record.broken ? `<i class="ifvg-marker" style="left:100%" title="IFVG ${esc(record.broken.time)}"></i>` : ''}</span>`;
+  }).join('') || '<span class="lane-empty">No FVG</span>';
+  return `<div class="time-map"><div class="time-axis"><span class="axis-spacer"></span><div class="axis-line">${labels}</div></div>${timeframes.map(tf => `<div class="time-lane"><b>${tf}</b><div class="lane-line">${lane(tf)}</div></div>`).join('')}</div>`;
+}
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }
 
 function card(r, max) {
@@ -115,7 +135,7 @@ function renderAnalysis(d) {
   $('analysisHeatmap').innerHTML = `<div class="heatmap-head"><span>CE · CALL FLOW</span><b>STRIKE</b><span>PE · PUT FLOW</span></div>${metrics.map((m, index) => { const ceIfvg = m.ceRecords.filter(x => x.type === 'ifvg-fvg').length, peIfvg = m.peRecords.filter(x => x.type === 'ifvg-fvg').length; const key = String(m.r.Strike || index); return `<button type="button" class="heatmap-row ${selectedAnalysisStrike === key ? 'selected' : ''}" data-strike="${esc(key)}"><span class="heat-side ce-heat"><i style="width:${Math.max(4, m.ce / maxCe * 100)}%"></i><strong>${esc(m.r['CE Vol Added'] || '—')}</strong>${ceIfvg ? `<em>${ceIfvg} IFVG</em>` : ''}</span><span class="heat-strike">${esc(m.r.Strike || '—')}</span><span class="heat-side pe-heat"><i style="width:${Math.max(4, m.pe / maxPe * 100)}%"></i><strong>${esc(m.r['PE Vol Added'] || '—')}</strong>${peIfvg ? `<em>${peIfvg} IFVG</em>` : ''}</span></button>`; }).join('')}` || '<div class="empty">No option analysis rows.</div>';
   document.querySelectorAll('.heatmap-row').forEach(button => button.addEventListener('click', () => { selectedAnalysisStrike = button.dataset.strike; renderAnalysis(d); }));
   const selectedRow = metrics.find(m => String(m.r.Strike || '') === selectedAnalysisStrike) || metrics[0];
-  if (selectedRow) { $('analysisSelected').classList.remove('hidden'); $('analysisSelected').innerHTML = `<div class="selected-label">SELECTED STRIKE</div><div class="selected-strike-line"><b>${esc(selectedRow.r.Strike)}</b><span>CE ${esc(selectedRow.r['CE VWAP'] || '—')} · ${esc(selectedRow.r['CE OI Chg %'] || '—')}</span><span>PE ${esc(selectedRow.r['PE VWAP'] || '—')} · ${esc(selectedRow.r['PE OI Chg %'] || '—')}</span></div><div class="timeline-pair"><div class="timeline-panel"><div class="timeline-title">CE · FVG TIMELINE</div><div class="timeline-track">${fvgTimelineHtml(selectedRow.r, 'CE')}</div></div><div class="timeline-panel"><div class="timeline-title">PE · FVG TIMELINE</div><div class="timeline-track">${fvgTimelineHtml(selectedRow.r, 'PE')}</div></div></div>`; } else $('analysisSelected').classList.add('hidden');
+  if (selectedRow) { $('analysisSelected').classList.remove('hidden'); $('analysisSelected').innerHTML = `<div class="selected-label">SELECTED STRIKE</div><div class="selected-strike-line"><b>${esc(selectedRow.r.Strike)}</b><span>CE ${esc(selectedRow.r['CE VWAP'] || '—')} · ${esc(selectedRow.r['CE OI Chg %'] || '—')}</span><span>PE ${esc(selectedRow.r['PE VWAP'] || '—')} · ${esc(selectedRow.r['PE OI Chg %'] || '—')}</span></div><div class="timeline-pair"><div class="timeline-panel"><div class="timeline-title">CE · FVG TIMELINE</div>${fvgTimeMapHtml(selectedRow.r, 'CE')}</div><div class="timeline-panel"><div class="timeline-title">PE · FVG TIMELINE</div>${fvgTimeMapHtml(selectedRow.r, 'PE')}</div></div>`; } else $('analysisSelected').classList.add('hidden');
 }
 
 function chartSvg(rows, title) {

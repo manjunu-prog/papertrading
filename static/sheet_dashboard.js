@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let sheetData = null, refreshInterval = 180, countdown = refreshInterval, selectedStock = '', analysisIndex = 'NIFTY';
+let sheetData = null, refreshInterval = 180, countdown = refreshInterval, selectedStock = '', analysisIndex = 'NIFTY', fvgDetailsVisible = false;
 
 function compact(v) {
   const n = Number(v || 0);
@@ -29,17 +29,22 @@ function formatFvg(value) {
   const pointText = (low, high) => { const points = Math.abs(Number(high) - Number(low)); return Number.isInteger(points) ? String(points) : points.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); };
   const item = (number, time, points, type) => `<span class="fvg-item ${type}"><b>${number}</b><span>${esc(time)}</span><em>${points} pts</em></span>`;
   const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const series = lines.map((line, index) => ({ index, time: (line.match(/@\s*(\d{1,2}:\d{2})/) || [])[1] || '99:99' })).sort((a, b) => {
+    const minutes = time => { const [hours, mins] = time.split(':').map(Number); return hours * 60 + mins; };
+    return minutes(a.time) - minutes(b.time) || a.index - b.index;
+  });
   return lines.map((line, index) => {
+    const number = series.findIndex(entry => entry.index === index) + 1;
     const pair = line.match(/^(BULLISH FVG|BEARISH FVG|BULLFVG|BEARFVG)\s+CREATED\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]\s*\|\s*BROKEN\s*@\s*(\d{1,2}:\d{2})\s*=\s*iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)(?:\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\])?$/i);
     if (pair) {
       const baseType = pair[1].toUpperCase().startsWith('BEAR') ? 'bearish-fvg' : 'bullish-fvg';
       const points = pointText(pair[3], pair[4]);
-      return `<span class="fvg-pair">${item(index + 1, pair[2], points, baseType)}<span class="fvg-equals">=</span>${item(index + 1, pair[5], points, 'ifvg-fvg')}</span>`;
+      return `<span class="fvg-pair">${item(number, pair[2], points, baseType)}<span class="fvg-equals">=</span>${item(number, pair[5], points, 'ifvg-fvg')}</span>`;
     }
     const regular = line.match(/^(?:BULLISH|BEARISH)\s+FVG\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
-    if (regular) return item(index + 1, regular[1], pointText(regular[2], regular[3]), line.toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg');
+    if (regular) return item(number, regular[1], pointText(regular[2], regular[3]), line.toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg');
     const standalone = line.match(/^iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
-    if (standalone) return item(index + 1, standalone[1], pointText(standalone[2], standalone[3]), 'ifvg-fvg');
+    if (standalone) return item(number, standalone[1], pointText(standalone[2], standalone[3]), 'ifvg-fvg');
     return `<span class="fvg-raw">${esc(line)}</span>`;
   }).join('');
 }
@@ -107,4 +112,4 @@ function showView(view, shouldScroll = true) {
 function render(d) { const current = !$('analysisPanel').classList.contains('hidden') ? 'analysis' : !$('niftyPanel').classList.contains('hidden') ? 'nifty' : 'map'; sheetData = d; renderFlow(d); renderTables(d); renderAnalysis(d); $('fetched').textContent = `Fetched ${new Date(d.fetched_at).toLocaleTimeString('en-IN')}`; showView(current, false); if (selectedStock) openStockHistory(selectedStock); }
 async function load() { try { const r = await fetch(`/api/sheet?t=${Date.now()}`), d = await r.json(); if (!r.ok || d.error) throw Error(d.error || 'Unable to read Google Sheets'); render(d); countdown = refreshInterval; status('Live · Google Sheets read-only'); } catch (e) { countdown = refreshInterval; status(e.message, false); } }
 
-$('stockSearch').addEventListener('input', () => sheetData && renderTables(sheetData)); $('refresh').addEventListener('click', load); $('mapView').addEventListener('click', () => showView('map')); $('niftyView').addEventListener('click', () => showView('nifty')); $('topStocks').addEventListener('click', () => showView('map')); $('topNifty').addEventListener('click', () => showView('nifty')); $('topAnalysis').addEventListener('click', () => showView('analysis')); document.querySelectorAll('.analysis-index-btn').forEach(button => button.addEventListener('click', () => { analysisIndex = button.dataset.index; document.querySelectorAll('.analysis-index-btn').forEach(b => b.classList.toggle('active', b === button)); if (sheetData) renderAnalysis(sheetData); })); $('niftyCore').addEventListener('click', () => showView('nifty')); $('closeHistory').addEventListener('click', () => $('historyPanel').classList.add('hidden')); $('refreshInterval').addEventListener('change', event => { refreshInterval = Number(event.target.value); countdown = refreshInterval; status(`Live · refresh every ${refreshInterval / 60} min`); }); setInterval(() => { if (--countdown <= 0) load(); }, 1000); load();
+  $('stockSearch').addEventListener('input', () => sheetData && renderTables(sheetData)); $('refresh').addEventListener('click', load); $('mapView').addEventListener('click', () => showView('map')); $('niftyView').addEventListener('click', () => showView('nifty')); $('topStocks').addEventListener('click', () => showView('map')); $('topNifty').addEventListener('click', () => showView('nifty')); $('topAnalysis').addEventListener('click', () => showView('analysis')); document.querySelectorAll('.analysis-index-btn').forEach(button => button.addEventListener('click', () => { analysisIndex = button.dataset.index; document.querySelectorAll('.analysis-index-btn').forEach(b => b.classList.toggle('active', b === button)); if (sheetData) renderAnalysis(sheetData); })); $('toggleFvgDetails').addEventListener('click', () => { fvgDetailsVisible = !fvgDetailsVisible; $('analysisPanel').classList.toggle('show-fvg-details', fvgDetailsVisible); $('toggleFvgDetails').textContent = fvgDetailsVisible ? 'Hide FVG details' : 'Show FVG details'; }); $('niftyCore').addEventListener('click', () => showView('nifty')); $('closeHistory').addEventListener('click', () => $('historyPanel').classList.add('hidden')); $('refreshInterval').addEventListener('change', event => { refreshInterval = Number(event.target.value); countdown = refreshInterval; status(`Live · refresh every ${refreshInterval / 60} min`); }); setInterval(() => { if (--countdown <= 0) load(); }, 1000); load();

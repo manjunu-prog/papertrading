@@ -26,15 +26,21 @@ function fvgClass(value) { const s = String(value || '').toUpperCase(); return s
 function formatFvg(value) {
   const text = String(value || '').trim();
   if (!text || text === '-') return '—';
-  const pattern = /(IFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*@\s*|(?:BULLISH|BEARISH)\s+FVG\s*@\s*)(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]/gi;
-  const matches = [...text.matchAll(pattern)];
-  if (!matches.length) return esc(text);
-  return matches.map((match, index) => {
-    const prefix = match[1].toUpperCase(), time = match[2], low = Number(match[3]), high = Number(match[4]);
-    const points = Number.isFinite(low) && Number.isFinite(high) ? Math.abs(high - low) : 0;
-    const type = prefix.includes('IFVG') ? 'ifvg-fvg' : prefix.includes('BULLISH') ? 'bullish-fvg' : 'bearish-fvg';
-    const pointText = Number.isInteger(points) ? String(points) : points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-    return `<span class="fvg-item ${type}"><b>${index + 1}</b><span>${esc(time)}</span><em>${pointText} pts</em></span>`;
+  const pointText = (low, high) => { const points = Math.abs(Number(high) - Number(low)); return Number.isInteger(points) ? String(points) : points.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''); };
+  const item = (number, time, points, type) => `<span class="fvg-item ${type}"><b>${number}</b><span>${esc(time)}</span><em>${points} pts</em></span>`;
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return lines.map((line, index) => {
+    const pair = line.match(/^(BULLISH FVG|BEARISH FVG|BFVG)\s+CREATED\s*@\s*(\d{1,2}:\d{2})\s*\|\s*BROKEN\s*@\s*(\d{1,2}:\d{2})\s*=\s*iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    if (pair) {
+      const baseType = pair[1].toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg';
+      const points = pointText(pair[5], pair[6]);
+      return `<span class="fvg-pair">${item(index + 1, pair[2], points, baseType)}<span class="fvg-equals">=</span>${item(index + 1, pair[3], points, 'ifvg-fvg')}</span>`;
+    }
+    const regular = line.match(/^(?:BULLISH|BEARISH)\s+FVG\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    if (regular) return item(index + 1, regular[1], pointText(regular[2], regular[3]), line.toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg');
+    const standalone = line.match(/^iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    if (standalone) return item(index + 1, standalone[1], pointText(standalone[2], standalone[3]), 'ifvg-fvg');
+    return `<span class="fvg-raw">${esc(line)}</span>`;
   }).join('');
 }
 function status(t, good = true) { $('status').textContent = t; $('dot').className = `dot ${good ? 'good' : 'bad'}`; }

@@ -30,11 +30,11 @@ function formatFvg(value) {
   const item = (number, time, points, type) => `<span class="fvg-item ${type}"><b>${number}</b><span>${esc(time)}</span><em>${points} pts</em></span>`;
   const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   return lines.map((line, index) => {
-    const pair = line.match(/^(BULLISH FVG|BEARISH FVG|BFVG)\s+CREATED\s*@\s*(\d{1,2}:\d{2})\s*\|\s*BROKEN\s*@\s*(\d{1,2}:\d{2})\s*=\s*iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
+    const pair = line.match(/^(BULLISH FVG|BEARISH FVG|BULLFVG|BEARFVG)\s+CREATED\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]\s*\|\s*BROKEN\s*@\s*(\d{1,2}:\d{2})\s*=\s*iFVG\s+INTERNAL\s*[-–]\s*(?:BULL|BEAR)(?:\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\])?$/i);
     if (pair) {
-      const baseType = pair[1].toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg';
-      const points = pointText(pair[5], pair[6]);
-      return `<span class="fvg-pair">${item(index + 1, pair[2], points, baseType)}<span class="fvg-equals">=</span>${item(index + 1, pair[3], points, 'ifvg-fvg')}</span>`;
+      const baseType = pair[1].toUpperCase().startsWith('BEAR') ? 'bearish-fvg' : 'bullish-fvg';
+      const points = pointText(pair[3], pair[4]);
+      return `<span class="fvg-pair">${item(index + 1, pair[2], points, baseType)}<span class="fvg-equals">=</span>${item(index + 1, pair[5], points, 'ifvg-fvg')}</span>`;
     }
     const regular = line.match(/^(?:BULLISH|BEARISH)\s+FVG\s*@\s*(\d{1,2}:\d{2})\s*\[\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\]$/i);
     if (regular) return item(index + 1, regular[1], pointText(regular[2], regular[3]), line.toUpperCase().startsWith('BULLISH') ? 'bullish-fvg' : 'bearish-fvg');

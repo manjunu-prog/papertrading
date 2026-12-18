@@ -93,7 +93,7 @@ function fvgTimeMapHtml(row, side) {
     const broken = record.broken ? pct(toMinutes(record.broken.time)) : Math.min(99, left + 1.8);
     const width = Math.max(1.5, broken - left);
     const point = record.points.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-    return `<span class="fvg-block ${record.type}" style="left:${left}%;width:${width}%" data-side="${side}" data-timeframe="${tf}" data-created="${esc(record.time)}" data-points="${point}" data-broken="${esc(record.broken?.time || '')}" title="${esc(`${tf} ${record.time} · ${point} pts`)}"><b>${esc(record.time)}</b>${record.broken ? `<img class="fvg-hammer" src="/mjolnir.gif" alt="Broken FVG" title="Broken at ${esc(record.broken.time)}"><i class="ifvg-marker" style="left:100%" title="IFVG ${esc(record.broken.time)}"></i>` : ''}</span>`;
+    return `<span class="fvg-block ${record.type}" style="left:${left}%;width:${width}%" data-side="${side}" data-timeframe="${tf}" data-created="${esc(record.time)}" data-points="${point}" data-broken="${esc(record.broken?.time || '')}" title="${esc(`${tf} ${record.time} · ${point} pts`)}"><b>${esc(record.time)}</b>${record.broken ? `<img class="fvg-hammer" src="/mjolnir.svg?v=1" alt="Broken FVG" title="Broken at ${esc(record.broken.time)}"><i class="ifvg-marker" style="left:100%" title="IFVG ${esc(record.broken.time)}"></i>` : ''}</span>`;
   }).join('') || '<span class="lane-empty">No FVG</span>';
   return `<div class="time-map"><div class="time-axis"><span class="axis-spacer"></span><div class="axis-line">${labels}</div></div>${timeframes.map(tf => `<div class="time-lane"><b>${tf}</b><div class="lane-line">${lane(tf)}</div></div>`).join('')}</div>`;
 }

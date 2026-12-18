@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Broken FVG hammer">
+  <g stroke="#082b72" stroke-width="2" stroke-linejoin="round">
+    <rect x="22" y="9" width="20" height="18" rx="4" fill="#8ea9e8"/>
+    <path d="M18 13h28l6 5v10l-6 5H18l-6-5V18z" fill="#91abe8"/>
+    <path d="M24 17h16l4 4-4 4H24l-4-4z" fill="#dfe7ff" stroke="none"/>
+    <path d="M30 30h8v21h-8z" fill="#e86a45"/>
+    <path d="M30 34l8 6v5l-8-6zm0 10l8 6v1h-8z" fill="#ffd05a" stroke="none"/>
+    <rect x="27" y="49" width="14" height="8" rx="3" fill="#ffd05a"/>
+  </g>
+</svg>

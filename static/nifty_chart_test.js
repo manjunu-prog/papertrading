@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id);
+let chartData = null, selectedTimeframe = 'ALL';
 const raw = value => { const s=String(value||'').replace(/,/g,'').trim(), n=Number(s); return Number.isFinite(n)?n:0; };
 const compact = value => { const n=Number(value)||0; if(Math.abs(n)>=1e7)return `${(n/1e7).toFixed(2)}Cr`; if(Math.abs(n)>=1e5)return `${(n/1e5).toFixed(2)}L`; if(Math.abs(n)>=1e3)return `${(n/1e3).toFixed(1)}K`; return Math.round(n).toLocaleString('en-IN'); };
 const esc = value => String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
@@ -6,7 +7,7 @@ const sheetDate = value => new Date(String(value||'').trim().replace(' ','T').re
 function prepare(data){
   let candles=(data.nifty_chart?.candles||[]).filter(r=>r['Candle Time']&&Number.isFinite(Number(r.Open)));
   const latestDay=String(candles[candles.length-1]?.['Candle Time']||'').slice(0,10); candles=candles.filter(r=>String(r['Candle Time']).startsWith(latestDay));
-  const rows=(data.nifty_chart?.fvg_rows||[]).map((r,i)=>({...r,_id:i,created:sheetDate(r['FVG Created Time']),bottom:Number(r['FVG Bottom']),top:Number(r['FVG Top']),tf:String(r.Timeframe||'').toLowerCase(),type:String(r['FVG Type']||'').toUpperCase()})).filter(r=>r.tf&&Number.isFinite(r.bottom)&&Number.isFinite(r.top));
+  const rows=(data.nifty_chart?.fvg_rows||[]).map((r,i)=>({...r,_id:i,created:sheetDate(r['FVG Created Time']),bottom:Number(r['FVG Bottom']),top:Number(r['FVG Top']),tf:String(r.Timeframe||'').toLowerCase(),type:String(r['FVG Type']||'').toUpperCase()})).filter(r=>r.tf&&Number.isFinite(r.bottom)&&Number.isFinite(r.top)&&(selectedTimeframe==='ALL'||r.tf===selectedTimeframe));
   const bases=new Map(); rows.forEach(r=>{if(!r.type.includes('IFVG'))bases.set(`${r.tf}|${r.created.getHours()}:${String(r.created.getMinutes()).padStart(2,'0')}`,r);});
   rows.forEach(r=>{if(r.type.includes('IFVG')){const m=r.type.match(/CREATED\s*@\s*(\d{1,2}:\d{2})/);const base=m&&bases.get(`${r.tf}|${m[1]}`);if(base)base.broken=r;}});
   return {candles,fvg:[...bases.values()],latestDay};
@@ -25,9 +26,10 @@ function draw(data){
   const labels=candles.map((r,i)=>i===0||i===candles.length-1||i%Math.max(1,Math.floor(candles.length/8))===0?`<text class="axis" x="${x(i)}" y="${H-20}" text-anchor="middle">${esc(String(r['Candle Time']).slice(11,16))}</text>`:'').join('');
   $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-label="NIFTY FVG gap chart"><text class="title" x="${p.l}" y="20">NIFTY PRICE · FVG GAP TEST</text>${grid}<text class="title" x="${p.l}" y="${p.t+priceH+18}">5-MIN VOLUME</text>${cs}${gaps}${vs}${labels}</svg>`;
   document.querySelectorAll('.gap').forEach(el=>el.addEventListener('click',()=>showPopup(JSON.parse(el.dataset.row))));
-  $('chartMeta').textContent=`${candles.length} candles · ${fvg.length} FVGs · session ${latestDay}`;
+  $('chartMeta').textContent=`${candles.length} candles · ${fvg.length} ${selectedTimeframe==='ALL'?'FVGs':selectedTimeframe+' FVGs'} · session ${latestDay}`;
 }
 function showPopup(r){const ce=raw(r['CE Volume Added']),pe=raw(r['PE Volume Added']);$('popupBody').innerHTML=`<h2>${esc(r['FVG Type'])}</h2><div class="popup-grid"><div class="metric"><span>CE volume added</span><b class="ce">${esc(r['CE Volume Added']||'—')}</b></div><div class="metric"><span>PE volume added</span><b class="pe">${esc(r['PE Volume Added']||'—')}</b></div><div class="metric"><span>Highest CE strike</span><b class="ce">${esc(r['Highest CE Strike']||'—')} · ${esc(r['Highest CE Volume Added']||'—')}</b></div><div class="metric"><span>Highest PE strike</span><b class="pe">${esc(r['Highest PE Strike']||'—')} · ${esc(r['Highest PE Volume Added']||'—')}</b></div></div><div class="popup-foot">${esc(r.tf)} · ${esc(r['FVG Created Time'])} · Zone ${Number(r.bottom).toFixed(2)} – ${Number(r.top).toFixed(2)}<br>${esc(r['Volume Pressure']||'—')} · Difference CE–PE: <b class="${ce>=pe?'ce':'pe'}">${compact(ce-pe)}</b></div>`;$('popup').classList.remove('hidden');$('shade').classList.remove('hidden');}
 function close(){ $('popup').classList.add('hidden');$('shade').classList.add('hidden'); }
 $('closePopup').addEventListener('click',close);$('shade').addEventListener('click',close);document.addEventListener('keydown',e=>e.key==='Escape'&&close());
-fetch(`/api/sheet?t=${Date.now()}`).then(r=>r.json()).then(draw).catch(e=>{$('chart').innerHTML=`<div class="empty">Unable to load chart: ${esc(e.message)}</div>`;});
+document.querySelectorAll('.tf-btn').forEach(button=>button.addEventListener('click',()=>{selectedTimeframe=button.dataset.tf;document.querySelectorAll('.tf-btn').forEach(b=>b.classList.toggle('active',b===button));if(chartData)draw(chartData);}));
+fetch(`/api/sheet?t=${Date.now()}`).then(r=>r.json()).then(data=>{chartData=data;draw(data);}).catch(e=>{$('chart').innerHTML=`<div class="empty">Unable to load chart: ${esc(e.message)}</div>`;});

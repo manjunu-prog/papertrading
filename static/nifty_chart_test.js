@@ -12,7 +12,7 @@ function prepare(data){
   return {candles,fvg:[...bases.values()],latestDay};
 }
 function draw(data){
-  const {candles,fvg}=prepare(data); if(!candles.length){$('chart').innerHTML='<div class="empty">No candle data.</div>';return;}
+  const {candles,fvg,latestDay}=prepare(data); if(!candles.length){$('chart').innerHTML='<div class="empty">No candle data.</div>';return;}
   const W=1500,H=980,p={l:70,r:24,t:42,b:62},priceH=650,volH=150,iw=W-p.l-p.r;
   const prices=candles.flatMap(r=>[+r.Low,+r.High]).concat(fvg.flatMap(r=>[r.bottom,r.top]));const lo=Math.min(...prices),hi=Math.max(...prices),pad=(hi-lo)*.05,low=lo-pad,high=hi+pad;
   const x=i=>p.l+(candles.length===1?iw/2:i*iw/(candles.length-1));const y=v=>p.t+(high-v)/(high-low)*priceH;const vmax=Math.max(1,...candles.map(r=>raw(r.Volume)));const vy=v=>p.t+priceH+volH-(v/vmax)*volH;

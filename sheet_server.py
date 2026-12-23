@@ -25,10 +25,15 @@ STOCK_SHEET_GID = os.getenv("STOCK_SHEET_GID", "679380917")
 STOCK_HISTORY_GID = os.getenv("STOCK_HISTORY_GID", "1936301086")
 OPTION_SHEET_ID = os.getenv("OPTION_SHEET_ID", "1G0sMmviymbgWGUzb7dG1yvX1nAyUmqLcmSexKpKrOEE")
 OPTION_ANALYSIS_GID = os.getenv("OPTION_ANALYSIS_GID", "166685233")
+NIFTY_CHART_SHEET_ID = os.getenv("NIFTY_CHART_SHEET_ID", "1Sah8RcxUTk0iUYDbqFVnILy_DmJd4kBVEVmO_P9p6y8")
+NIFTY_LTP_GID = os.getenv("NIFTY_LTP_GID", "850759585")
+NIFTY_FVG_GID = os.getenv("NIFTY_FVG_GID", "432328901")
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={SHEET_GID}"
 STOCK_CSV_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_SHEET_GID}"
 STOCK_HISTORY_URL = f"https://docs.google.com/spreadsheets/d/{STOCK_SHEET_ID}/export?format=csv&gid={STOCK_HISTORY_GID}"
 OPTION_ANALYSIS_URL = f"https://docs.google.com/spreadsheets/d/{OPTION_SHEET_ID}/export?format=csv&gid={OPTION_ANALYSIS_GID}"
+NIFTY_LTP_URL = f"https://docs.google.com/spreadsheets/d/{NIFTY_CHART_SHEET_ID}/export?format=csv&gid={NIFTY_LTP_GID}"
+NIFTY_FVG_URL = f"https://docs.google.com/spreadsheets/d/{NIFTY_CHART_SHEET_ID}/export?format=csv&gid={NIFTY_FVG_GID}"
 TAB_RE = re.compile(r'items\.push\(\{name: "([^"]+)",.*?gid: "([0-9-]+)"', re.S)
 _tab_cache: dict[tuple[str, str], tuple[datetime, str, str]] = {}
 
@@ -50,6 +55,28 @@ def read_option_analysis(url: str) -> list[dict]:
         return []
     headers = rows[header_index]
     return [dict(zip(headers, row)) for row in rows[header_index + 1:] if any(cell.strip() for cell in row)]
+
+
+def read_nifty_chart_data() -> tuple[list[dict], list[dict]]:
+    """Read the NIFTY OHLC candles and clean FVG rows from the new chart tabs."""
+    candles = read_csv(NIFTY_LTP_URL)
+    fvg_rows = []
+    for row in read_csv(NIFTY_FVG_URL):
+        timeframe = str(row.get("Timeframe", "")).strip().lower()
+        try:
+            bottom = float(str(row.get("FVG Bottom", "")).replace(",", ""))
+            top = float(str(row.get("FVG Top", "")).replace(",", ""))
+            created = datetime.strptime(str(row.get("FVG Created Time", "")).strip(), "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        if timeframe not in {"5m", "15m", "30m"} or bottom <= 0 or top <= 0:
+            continue
+        item = dict(row)
+        item["FVG Bottom"] = min(bottom, top)
+        item["FVG Top"] = max(bottom, top)
+        item["_created_iso"] = created.isoformat(sep=" ")
+        fvg_rows.append(item)
+    return candles, fvg_rows
 
 
 def latest_dated_tab(sheet_id: str, prefix: str, fallback_gid: str, preferred_day: date | None = None) -> tuple[str, str]:
@@ -126,6 +153,7 @@ def read_sheet() -> dict:
     stock_history_rows = read_csv(stock_history_url)
     aggregate_rows = add_stock_breadth(aggregate_rows, stock_history_rows)
     option_analysis_rows = read_option_analysis(OPTION_ANALYSIS_URL)
+    nifty_candles, nifty_fvg_rows = read_nifty_chart_data()
     return {
         "source": {"aggregate": aggregate_url, "aggregate_tab": aggregate_name, "stocks": STOCK_CSV_URL, "stock_history": stock_history_url, "stock_history_tab": history_name, "option_analysis": OPTION_ANALYSIS_URL},
         "fetched_at": datetime.now().astimezone().isoformat(),
@@ -133,6 +161,7 @@ def read_sheet() -> dict:
         "stock_rows": stock_rows[-100:],
         "stock_history_rows": stock_history_rows[-10000:],
         "option_analysis_rows": option_analysis_rows,
+        "nifty_chart": {"candles": nifty_candles[-500:], "fvg_rows": nifty_fvg_rows[-500:]},
         "latest": aggregate_rows[-1] if aggregate_rows else {},
     }
 

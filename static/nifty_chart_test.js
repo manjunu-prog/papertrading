@@ -23,7 +23,7 @@ function draw(data){
   const cs=candles.map((r,i)=>{const o=+r.Open,c=+r.Close,h=+r.High,l=+r.Low,body=Math.max(2,Math.abs(y(o)-y(c)));return`<line class="wick" x1="${x(i)}" x2="${x(i)}" y1="${y(h)}" y2="${y(l)}"/><rect class="candle" x="${x(i)-candleWidth/2}" y="${Math.min(y(o),y(c))}" width="${candleWidth}" height="${body}" rx="1"><title>${esc(r['Candle Time'])} · O ${o} H ${h} L ${l} C ${c}</title></rect>`;}).join('');
   const vs=candles.map((r,i)=>`<rect class="volume" fill="${+r.Close>=+r.Open?'#2c9f72':'#b1445b'}" x="${x(i)-4}" y="${vy(raw(r.Volume))}" width="8" height="${p.t+priceH+volH-vy(raw(r.Volume))}"/>`).join('');
   const labels=candles.map((r,i)=>i===0||i===candles.length-1||i%Math.max(1,Math.floor(candles.length/8))===0?`<text class="axis" x="${x(i)}" y="${H-20}" text-anchor="middle">${esc(String(r['Candle Time']).slice(11,16))}</text>`:'').join('');
-  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-label="NIFTY FVG gap chart"><text class="title" x="${p.l}" y="20">NIFTY PRICE · FVG GAP TEST</text>${grid}<text class="title" x="${p.l}" y="${p.t+priceH+18}">5-MIN VOLUME</text>${gaps}${cs}${vs}${labels}</svg>`;
+  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-label="NIFTY FVG gap chart"><text class="title" x="${p.l}" y="20">NIFTY PRICE · FVG GAP TEST</text>${grid}<text class="title" x="${p.l}" y="${p.t+priceH+18}">5-MIN VOLUME</text>${cs}${gaps}${vs}${labels}</svg>`;
   document.querySelectorAll('.gap').forEach(el=>el.addEventListener('click',()=>showPopup(JSON.parse(el.dataset.row))));
   $('chartMeta').textContent=`${candles.length} candles · ${fvg.length} FVGs · session ${latestDay}`;
 }

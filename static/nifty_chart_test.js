@@ -9,7 +9,7 @@ function prepare(data){
   const rows=(data.nifty_chart?.fvg_rows||[]).map((r,i)=>({...r,_id:i,created:sheetDate(r['FVG Created Time']),bottom:Number(r['FVG Bottom']),top:Number(r['FVG Top']),tf:String(r.Timeframe||'').toLowerCase(),type:String(r['FVG Type']||'').toUpperCase()})).filter(r=>r.tf&&Number.isFinite(r.bottom)&&Number.isFinite(r.top));
   const bases=new Map(); rows.forEach(r=>{if(!r.type.includes('IFVG'))bases.set(`${r.tf}|${r.created.getHours()}:${String(r.created.getMinutes()).padStart(2,'0')}`,r);});
   rows.forEach(r=>{if(r.type.includes('IFVG')){const m=r.type.match(/CREATED\s*@\s*(\d{1,2}:\d{2})/);const base=m&&bases.get(`${r.tf}|${m[1]}`);if(base)base.broken=r;}});
-  return {candles,fvg:[...bases.values()]};
+  return {candles,fvg:[...bases.values()],latestDay};
 }
 function draw(data){
   const {candles,fvg}=prepare(data); if(!candles.length){$('chart').innerHTML='<div class="empty">No candle data.</div>';return;}
